@@ -12,13 +12,14 @@ import hashlib
 import html
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 if hasattr(sys.stdout, "reconfigure"):  # کنسول ویندوز cp1252 است و چاپ فارسی را می‌شکند
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -61,10 +62,33 @@ def parse(raw):
     return clean(title), rows
 
 
+TAG = re.compile(r"<[^>]+>")
+CTRL = re.compile(r"[\u200b-\u200f\u2066-\u2069]")
+DATE = re.compile(r"\s+·\s+\w+ \d{1,2}, \d{4}")
+
+
 def clean(name):
-    """«Google Alert - توچال» و «"توچال" - Bing» را به «توچال» تبدیل می‌کند."""
-    name = name.replace("Google Alert - ", "").removesuffix(" - Bing").strip().strip('"').strip()
-    return name
+    """«Google Alert - site:instagram.com "توچال"» → «توچال»."""
+    name = name.replace("Google Alert - ", "").removesuffix(" - Bing")
+    name = re.sub(r"site:\S+", "", name)
+    return name.strip().strip('"').strip()
+
+
+def clean_title(title):
+    """تگ HTML، کاراکترهای کنترلی، تاریخ و «- Instagram» را از تیتر پاک می‌کند."""
+    t = html.unescape(title or "")
+    t = CTRL.sub("", TAG.sub("", t))
+    t = DATE.sub("", t)
+    t = re.sub(r"\s+-\s+(Instagram|Facebook)$", "", t)
+    t = re.sub(r"\s+", " ", t).strip() or "(بدون عنوان)"
+    return t[:110] + "…" if len(t) > 110 else t
+
+
+def real_link(url):
+    """ریدایرکت google.com/url و bing.com/apiclick را به آدرس مستقیم تبدیل می‌کند."""
+    if "google.com/url?" in url or "bing.com/news/apiclick" in url:
+        return parse_qs(urlsplit(url).query).get("url", [url])[0] or url
+    return url
 
 
 def feed_specs(path=Path("feeds.txt")):
@@ -82,8 +106,9 @@ def parse_feed(spec):
 
 
 def line(title, link):
-    t = html.escape(title or "(بدون عنوان)")
-    return f'• <a href="{html.escape(link, quote=True)}">{t}</a>' if link else f"• {t}"
+    t = html.escape(clean_title(title))
+    href = real_link(link or "")
+    return f'• <a href="{html.escape(href, quote=True)}">{t}</a>' if href else f"• {t}"
 
 
 def chunks(header, lines, limit=LIMIT):
@@ -193,6 +218,14 @@ def test():
     assert parse(rss) == ("توچال", [("خبر یک", "https://a/1")])
     assert parse(atom) == ("دماوند", [("خبر دو", "https://b/2")])
     assert clean('Google Alert - قله دماوند') == "قله دماوند"
+    assert clean('Google Alert - site:instagram.com "توچال"') == "توچال"
+    assert clean_title("#اسکی #<b>توچال</b> #ski - Instagram") == "#اسکی #توچال #ski"
+    assert clean_title("خبر · December 3, 2026 - Instagram") == "خبر"
+    assert clean_title("\u2068بارش برف\u2069  ") == "بارش برف"
+    assert clean_title("x" * 200).endswith("…") and len(clean_title("x" * 200)) == 111
+    assert real_link("https://www.google.com/url?rct=j&url=https://www.instagram.com/reel/1/&usg=x") == "https://www.instagram.com/reel/1/"
+    assert real_link("https://a/b") == "https://a/b"
+    assert real_link("http://www.bing.com/news/apiclick.aspx?ref=x&url=https%3a%2f%2fwww.irib.ir%2fn%2f1&c=2") == "https://www.irib.ir/n/1"
     assert parse_feed("توچال|https://x/y") == ("توچال", "https://x/y")
     assert parse_feed("https://x/y") == (None, "https://x/y")
     assert line("a & b", "https://l") == '• <a href="https://l">a &amp; b</a>'
