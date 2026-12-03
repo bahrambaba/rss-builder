@@ -142,6 +142,7 @@ def main():
             if len(fresh) >= limit:
                 break
 
+        print(f"{name}: {len(rows)} آیتم، {len(fresh)} جدید")
         if not fresh:
             continue
 
