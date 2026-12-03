@@ -27,6 +27,20 @@ SEEN = Path("seen.json")
 LIMIT = 3800  # زیر سقف ۴۰۹۶ کاراکتر تلگرام
 
 
+def fetch(url, attempts=3):
+    """فید را می‌گیرد؛ روی 429/503 صبر می‌کند. UA مرورگر لازم است وگرنه Bing صفحه بلاک می‌دهد."""
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+    for i in range(attempts):
+        try:
+            return urllib.request.urlopen(req, timeout=30).read()
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 503) and i < attempts - 1:
+                time.sleep(5 * (i + 1))
+                continue
+            raise
+    raise RuntimeError("unreachable")
+
+
 def items(raw):
     """(title, link) از هر دو فرمت RSS 2.0 و Atom."""
     root = ET.fromstring(raw)
@@ -110,14 +124,16 @@ def main():
 
     for spec in feed_specs():
         name, url = parse_feed(spec)
+        raw = b""
         try:
-            raw = urllib.request.urlopen(url, timeout=30).read()
+            raw = fetch(url)
+            rows = list(items(raw))
         except Exception as exc:  # یک فید خراب نباید بقیه را بخواباند
-            print("skip feed:", name, exc)
+            print(f"skip feed {name}: {exc} | body: {raw[:90]!r}")
             continue
 
         fresh, keys = [], []
-        for title, link in items(raw):
+        for title, link in rows:
             key = hashlib.sha1((link or title).encode()).hexdigest()
             if key in seen:
                 continue
