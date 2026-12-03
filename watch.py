@@ -1,56 +1,151 @@
-"""فیدهای خبری را می‌خواند و آیتم‌های جدید را در تلگرام می‌فرستد.
+"""فیدهای خبری را می‌خواند و برای هر فید یک پیام خلاصه در تلگرام می‌فرستد.
 
-سکرت‌ها: FEEDS (با کاما جدا)، TG_TOKEN، TG_CHAT
+سکرت‌ها: FEEDS، TG_TOKEN، TG_CHAT
+اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)
+
+قالب FEEDS: «آدرس» یا «نام|آدرس»، با کاما جدا.
 هر دو فرمت RSS 2.0 (Bing) و Atom (Google Alerts) پشتیبانی می‌شود.
 """
 import hashlib
+import html
 import json
 import os
+import sys
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+if hasattr(sys.stdout, "reconfigure"):  # کنسول ویندوز cp1252 است و چاپ فارسی را می‌شکند
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 SEEN = Path("seen.json")
+LIMIT = 3800  # زیر سقف ۴۰۹۶ کاراکتر تلگرام
 
 
 def items(raw):
-    """(title, link) از هر دو فرمت."""
+    """(title, link) از هر دو فرمت RSS 2.0 و Atom."""
     root = ET.fromstring(raw)
     if root.tag.endswith("rss"):
         for it in root.iter("item"):
-            yield it.findtext("title") or "", it.findtext("link") or ""
+            yield (it.findtext("title") or "").strip(), (it.findtext("link") or "").strip()
     else:
         for e in root.iter(ATOM + "entry"):
             link = e.find(ATOM + "link")
-            yield e.findtext(ATOM + "title") or "", (link.get("href") if link is not None else "")
+            yield (e.findtext(ATOM + "title") or "").strip(), (link.get("href") if link is not None else "")
 
 
-def send(text):
-    req = urllib.request.Request(
-        f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage",
-        json.dumps({"chat_id": os.environ["TG_CHAT"], "text": text}).encode(),
-        {"Content-Type": "application/json"},
-    )
-    urllib.request.urlopen(req, timeout=30)
+def parse_feed(spec):
+    """«نام|آدرس» یا فقط آدرس → (نام, آدرس). نام پیش‌فرض از کوئری فید."""
+    name, _, url = spec.partition("|")
+    if url:
+        return name.strip(), url.strip()
+    q = parse_qs(urlsplit(spec).query).get("q", [""])[0]
+    return (q or urlsplit(spec).netloc), spec.strip()
+
+
+def line(title, link):
+    t = html.escape(title or "(بدون عنوان)")
+    return f'• <a href="{html.escape(link, quote=True)}">{t}</a>' if link else f"• {t}"
+
+
+def chunks(header, lines, limit=LIMIT):
+    """پیام را به تکه‌های مجاز تلگرام می‌شکند."""
+    out, cur = [], header
+    for ln in lines:
+        if len(cur) + len(ln) + 1 > limit:
+            out.append(cur)
+            cur = header + " (ادامه)"
+        cur += "\n" + ln
+    if cur != header:
+        out.append(cur)
+    return out
+
+
+def send(text, token, chat):
+    """True اگر تلگرام قبول کرد. روی 429 صبر می‌کند، روی خطا کرش نمی‌کند."""
+    body = json.dumps({"chat_id": chat, "text": text, "parse_mode": "HTML",
+                       "disable_web_page_preview": True}).encode()
+    api = os.environ.get("TG_API", "https://api.telegram.org").rstrip("/")
+    for attempt in range(4):
+        req = urllib.request.Request(f"{api}/bot{token}/sendMessage",
+                                     body, {"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=30)
+            return True
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 and attempt < 3:
+                time.sleep(int(exc.headers.get("Retry-After") or 5))
+                continue
+            print("send failed:", exc)
+            return False
+        except Exception as exc:
+            print("send failed:", exc)
+            return False
+    return False
+
+
+def save(seen):
+    tmp = SEEN.with_suffix(".tmp")
+    tmp.write_text(json.dumps(sorted(seen)))
+    tmp.replace(SEEN)
 
 
 def main():
     seen = set(json.loads(SEEN.read_text())) if SEEN.exists() else set()
-    for feed in [f.strip() for f in os.environ["FEEDS"].split(",") if f.strip()]:
+    token, chat = os.environ["TG_TOKEN"], os.environ["TG_CHAT"]
+    limit = int(os.environ.get("MAX_ITEMS", "30"))
+
+    for spec in [s.strip() for s in os.environ["FEEDS"].split(",") if s.strip()]:
+        name, url = parse_feed(spec)
         try:
-            raw = urllib.request.urlopen(feed, timeout=30).read()
+            raw = urllib.request.urlopen(url, timeout=30).read()
         except Exception as exc:  # یک فید خراب نباید بقیه را بخواباند
-            print("skip", feed, exc)
+            print("skip feed:", name, exc)
             continue
+
+        fresh, keys = [], []
         for title, link in items(raw):
             key = hashlib.sha1((link or title).encode()).hexdigest()
             if key in seen:
                 continue
-            seen.add(key)
-            send(f"{title}\n{link}")
-    SEEN.write_text(json.dumps(sorted(seen)))  # ponytail: dedupe در ریپو؛ برای حجم بالا SQLite
+            fresh.append(line(title, link))
+            keys.append(key)
+            if len(fresh) >= limit:
+                break
+
+        if not fresh:
+            continue
+
+        header = f"🗞 <b>{html.escape(name)}</b> — {len(fresh)} مورد"
+        if all([send(c, token, chat) for c in chunks(header, fresh)]):
+            seen.update(keys)  # فقط بعد از ارسال موفق
+            save(seen)
+        else:
+            print("not marking as seen:", name)
+
+    save(seen)
+
+
+def test():
+    rss = """<rss version="2.0"><channel><item><title>خبر یک</title><link>https://a/1</link></item>
+             </channel></rss>""".encode()
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>خبر دو</title>
+              <link href="https://b/2"/></entry></feed>""".encode()
+    assert list(items(rss)) == [("خبر یک", "https://a/1")]
+    assert list(items(atom)) == [("خبر دو", "https://b/2")]
+    assert parse_feed("توچال|https://x/y") == ("توچال", "https://x/y")
+    assert parse_feed("https://b/search?q=%D8%AA&format=RSS")[0] == "ت"
+    assert line("a & b", "https://l") == '• <a href="https://l">a &amp; b</a>'
+    assert line("", "") == "• (بدون عنوان)"
+    body = chunks("H", ["x" * 100] * 3, limit=150)
+    assert len(body) == 3 and all(len(c) <= 150 for c in body)
+    assert chunks("H", []) == []
+    print("PASS")
 
 
 if __name__ == "__main__":
-    main()
+    test() if "--test" in sys.argv else main()
