@@ -141,7 +141,7 @@ def message(title, link):
 
 
 def send(text, token, chat):
-    """True اگر تلگرام قبول کرد. روی 429 صبر می‌کند، روی خطا کرش نمی‌کند."""
+    """True اگر تلگرام قبول کرد. روی 429 و خطای شبکه دوباره تلاش می‌کند."""
     body = json.dumps({"chat_id": chat, "text": text, "parse_mode": "HTML"}).encode()
     api = os.environ.get("TG_API", "https://api.telegram.org").rstrip("/")
     for attempt in range(4):
@@ -151,14 +151,15 @@ def send(text, token, chat):
             urllib.request.urlopen(req, timeout=30)
             return True
         except urllib.error.HTTPError as exc:
-            if exc.code == 429 and attempt < 3:
-                time.sleep(int(exc.headers.get("Retry-After") or 5))
-                continue
-            print("send failed:", exc)
-            return False
+            if exc.code != 429 or attempt == 3:
+                print("send failed:", exc)
+                return False
+            time.sleep(int(exc.headers.get("Retry-After") or 5))
         except Exception as exc:
-            print("send failed:", exc)
-            return False
+            if attempt == 3:
+                print("send failed:", exc)
+                return False
+            time.sleep(5 * (attempt + 1))
     return False
 
 
