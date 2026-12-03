@@ -132,6 +132,9 @@
   .msg{ font-size:12px; color:var(--ok); min-width:54px }
   .empty{ color:var(--muted); font-size:13px; text-align:center; padding:18px 0 }
   #count{ font-size:12px; color:var(--muted); font-weight:400 }
+  #addAll{ margin-inline-start:auto; font-size:12px; padding:6px 11px }
+  .msg.err{ color:#c0392b }
+  .cfg{ font-size:12px; color:var(--muted); margin:0 0 12px }
 
   /* ---------- footer ---------- */
   footer{ border-top:1px solid var(--line); padding:22px 0 34px; color:var(--muted); font-size:12.5px }
@@ -219,8 +222,27 @@
   </section>
 
   <section class="card">
-    <h2>لینک‌ها <span id="count"></span></h2>
+    <h2>لینک‌ها <span id="count"></span> <button id="addAll" class="ghost">افزودن همه به لیست</button></h2>
     <div class="list" id="list"></div>
+  </section>
+
+  <section class="card">
+    <h2>افزودن خودکار به ریپو</h2>
+    <p class="cfg">با این تنظیمات، دکمه‌های «＋ لیست» فید را در <code>feeds.txt</code> ریپو ذخیره می‌کنند و اکشن روزانه همان‌ها را به تلگرام می‌فرستد. توکن فقط در همین مرورگر (localStorage) می‌ماند و به جایی جز <code>api.github.com</code> نمی‌رود.</p>
+    <div class="grid">
+      <div>
+        <label class="f" for="repo">ریپو</label>
+        <input type="text" id="repo" placeholder="owner/repo" dir="ltr">
+      </div>
+      <div>
+        <label class="f" for="token">توکن گیت‌هاب (fine-grained، فقط Contents: Read and write)</label>
+        <input type="password" id="token" placeholder="github_pat_..." dir="ltr">
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="saveCfg">ذخیره تنظیمات</button>
+      <span class="msg" id="cfgMsg"></span>
+    </div>
   </section>
 </main>
 
@@ -300,6 +322,67 @@ async function copy(text, msgEl) {
   setTimeout(() => msgEl.textContent = '', 1500);
 }
 
+/* ---------- افزودن به feeds.txt ریپو از طریق API گیت‌هاب ---------- */
+const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const merge = (have, add) => [...new Set([...have, ...add])];
+
+function setMsg(text, isErr) {
+  $('cfgMsg').textContent = text;
+  $('cfgMsg').className = 'msg' + (isErr ? ' err' : '');
+  if (!isErr) setTimeout(() => $('cfgMsg').textContent = '', 2500);
+}
+
+async function addFeeds(lines) {
+  const repo = $('repo').value.trim();
+  const token = $('token').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return setMsg('ریپو را مثل owner/repo بگذار', true);
+  if (!token) return setMsg('توکن گیت‌هاب لازم است (کارت پایین صفحه)', true);
+
+  setMsg('در حال ارسال…');
+  const api = `https://api.github.com/repos/${repo}/contents/feeds.txt`;
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(api, { headers, cache: 'no-store' });
+    let sha, text = '';
+    if (res.ok) {
+      const j = await res.json();
+      sha = j.sha;
+      text = unb64(j.content || '');
+    } else if (res.status !== 404) {
+      return setMsg('خطا در خواندن: ' + res.status, true);
+    }
+
+    const have = text.split('\n').map(x => x.trim()).filter(Boolean);
+    const add = lines.filter(l => !have.includes(l));
+    if (!add.length) return setMsg('از قبل در لیست بود ✅');
+
+    const body = { message: 'افزودن فید از صفحه', content: b64(merge(have, add).join('\n') + '\n') };
+    if (sha) body.sha = sha;
+    const put = await fetch(api, {
+      method: 'PUT',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (put.ok) return setMsg(`به feeds.txt اضافه شد ✅ (${add.length})`);
+    if (put.status === 409) continue; // همزمان کسی کامیت کرده؛ دوباره بخوان
+    const err = await put.json().catch(() => ({}));
+    return setMsg('خطا: ' + (err.message || put.status), true);
+  }
+  return setMsg('تضاد مکرر؛ یک بار دیگر بزن', true);
+}
+
+function loadCfg() {
+  $('repo').value = localStorage.getItem('gh_repo') || 'bahrambaba/rss-builder';
+  $('token').value = localStorage.getItem('gh_token') || '';
+}
+function saveCfg() {
+  localStorage.setItem('gh_repo', $('repo').value.trim());
+  localStorage.setItem('gh_token', $('token').value.trim());
+  setMsg('ذخیره شد ✅');
+}
+
 function render() {
   const o = read();
   $('modeBox').style.display = o.source === 'bing' ? 'none' : '';
@@ -316,17 +399,22 @@ function render() {
     const item = document.createElement('div');
     item.className = 'item';
     item.innerHTML = '<div class="q"></div><div class="row">' +
-      '<input type="text" readonly><button class="ghost">کپی</button>' +
+      '<input type="text" readonly><button class="ghost copy">کپی</button>' +
+      '<button class="ghost add">＋ لیست</button>' +
       '<a class="btn ghost" target="_blank" rel="noopener">باز کردن ↗</a><span class="msg"></span></div>';
     item.querySelector('.q').textContent = label;
     item.querySelector('input').value = url;
-    item.querySelector('button').onclick = () => copy(url, item.querySelector('.msg'));
+    item.querySelector('.copy').onclick = () => copy(url, item.querySelector('.msg'));
+    item.querySelector('.add').onclick = () => addFeeds([`${label}|${url}`]);
     item.querySelector('a').href = url;
     $('list').append(item);
   });
 }
 
 document.querySelectorAll('input,textarea,select').forEach(el => el.addEventListener('input', render));
+$('saveCfg').onclick = saveCfg;
+$('addAll').onclick = () => addFeeds(buildUrls(read()).map(({ label, url }) => `${label}|${url}`));
+loadCfg();
 render();
 
 // self-check: open index.html?test
@@ -347,6 +435,8 @@ if (location.search.includes('test')) {
     ['bing no when', buildQuery({ terms: 'a', source: 'bing', when: '1d' }, ['a'], false), 'a'],
     ['google ceid',  new URL(buildUrls({ terms: 'a', mode: 'or', source: 'google', loc: 'fa|IR' })[0].url).searchParams.get('ceid'), 'IR:fa'],
     ['google OR',    new URL(buildUrls({ terms: 'a, b', mode: 'or', source: 'google', loc: 'fa|IR' })[0].url).searchParams.get('q'), 'a OR b'],
+    ['b64',          unb64(b64('توچال|https://x')), 'توچال|https://x'],
+    ['merge',        merge(['a'], ['a', 'b']).join(','), 'a,b'],
   ];
   cases.forEach(([n, got, want]) => {
     const ok = got === want;

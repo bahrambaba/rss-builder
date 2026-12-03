@@ -1,9 +1,10 @@
 """فیدهای خبری را می‌خواند و برای هر فید یک پیام خلاصه در تلگرام می‌فرستد.
 
-سکرت‌ها: FEEDS، TG_TOKEN، TG_CHAT
+سکرت‌ها: TG_TOKEN، TG_CHAT
+فهرست فیدها: فایل feeds.txt (هر خط یک فید) یا سکرت FEEDS با کاما جدا.
 اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)
 
-قالب FEEDS: «آدرس» یا «نام|آدرس»، با کاما جدا.
+قالب هر خط: «آدرس» یا «نام|آدرس». خطوط شروع‌شده با # نادیده گرفته می‌شوند.
 هر دو فرمت RSS 2.0 (Bing) و Atom (Google Alerts) پشتیبانی می‌شود.
 """
 import hashlib
@@ -36,6 +37,17 @@ def items(raw):
         for e in root.iter(ATOM + "entry"):
             link = e.find(ATOM + "link")
             yield (e.findtext(ATOM + "title") or "").strip(), (link.get("href") if link is not None else "")
+
+
+def feed_specs(path=Path("feeds.txt")):
+    """فیدها از سکرت FEEDS اگر بود، وگرنه از feeds.txt."""
+    env = os.environ.get("FEEDS", "").strip()
+    if env:
+        return [s.strip() for s in env.split(",") if s.strip()]
+    if not path.exists():
+        return []
+    return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")]
 
 
 def parse_feed(spec):
@@ -99,7 +111,7 @@ def main():
     token, chat = os.environ["TG_TOKEN"], os.environ["TG_CHAT"]
     limit = int(os.environ.get("MAX_ITEMS", "30"))
 
-    for spec in [s.strip() for s in os.environ["FEEDS"].split(",") if s.strip()]:
+    for spec in feed_specs():
         name, url = parse_feed(spec)
         try:
             raw = urllib.request.urlopen(url, timeout=30).read()
@@ -144,6 +156,14 @@ def test():
     body = chunks("H", ["x" * 100] * 3, limit=150)
     assert len(body) == 3 and all(len(c) <= 150 for c in body)
     assert chunks("H", []) == []
+    os.environ.pop("FEEDS", None)
+    tmp = Path("_feeds_test.txt")
+    tmp.write_text("# comment\n\nتوچال|https://x/1\nhttps://x/2\n", encoding="utf-8")
+    assert feed_specs(tmp) == ["توچال|https://x/1", "https://x/2"]
+    tmp.unlink()
+    os.environ["FEEDS"] = "a, b"
+    assert feed_specs() == ["a", "b"]
+    os.environ.pop("FEEDS")
     print("PASS")
 
 
