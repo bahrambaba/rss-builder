@@ -1,8 +1,8 @@
-"""فیدهای خبری را می‌خواند و برای هر فید یک پیام خلاصه در تلگرام می‌فرستد.
+"""فیدهای خبری را می‌خواند و برای هر خبر یک پیام در تلگرام می‌فرستد.
 
 سکرت‌ها: TG_TOKEN، TG_CHAT
 فهرست فیدها: فایل feeds.txt (هر خط یک فید).
-اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)
+اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)، MAX_AGE_DAYS (پیش‌فرض ۷ روز؛ قدیمی‌ترها فرستاده نمی‌شوند)
 
 قالب هر خط: «آدرس» یا «نام|آدرس». خطوط شروع‌شده با # نادیده گرفته می‌شوند.
 هر دو فرمت RSS 2.0 (Bing) و Atom (Google Alerts) پشتیبانی می‌شود.
@@ -18,6 +18,8 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -26,7 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):  # کنسول ویندوز cp1252 است 
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 SEEN = Path("seen.json")
-LIMIT = 3800  # زیر سقف ۴۰۹۶ کاراکتر تلگرام
+GAP = 1.2  # تلگرام حدود یک پیام در ثانیه برای هر چت قبول می‌کند
 
 
 def fetch(url, attempts=3):
@@ -44,12 +46,14 @@ def fetch(url, attempts=3):
 
 
 def parse(raw):
-    """(عنوان فید, [(title, link), ...]) برای RSS 2.0 و Atom."""
+    """(عنوان فید, [(title, link, date), ...]) برای RSS 2.0 و Atom."""
     root = ET.fromstring(raw)
     if root.tag.endswith("rss"):
         ch = root.find("channel")
         title = (ch.findtext("title") if ch is not None else "") or ""
-        rows = [((it.findtext("title") or "").strip(), (it.findtext("link") or "").strip())
+        rows = [((it.findtext("title") or "").strip(),
+                 (it.findtext("link") or "").strip(),
+                 (it.findtext("pubDate") or "").strip())
                 for it in root.iter("item")]
     else:
         t = root.find(ATOM + "title")
@@ -58,7 +62,8 @@ def parse(raw):
         for e in root.iter(ATOM + "entry"):
             link = e.find(ATOM + "link")
             rows.append(((e.findtext(ATOM + "title") or "").strip(),
-                         link.get("href") if link is not None else ""))
+                         link.get("href") if link is not None else "",
+                         (e.findtext(ATOM + "published") or e.findtext(ATOM + "updated") or "").strip()))
     return clean(title), rows
 
 
@@ -69,7 +74,7 @@ DATE = re.compile(r"\s+·\s+\w+ \d{1,2}, \d{4}")
 
 def clean(name):
     """«Google Alert - site:instagram.com "توچال"» → «توچال»."""
-    name = name.replace("Google Alert - ", "").removesuffix(" - Bing")
+    name = re.sub(r"\s*-\s*Bing.*$", "", name.replace("Google Alert - ", ""))
     name = re.sub(r"site:\S+", "", name)
     return name.strip().strip('"').strip()
 
@@ -105,29 +110,34 @@ def parse_feed(spec):
     return (name.strip() or None, url.strip()) if sep else (None, spec.strip())
 
 
-def line(title, link):
+def when(text):
+    """تاریخ آیتم به datetime UTC؛ None اگر نبود یا ناخوانا بود."""
+    try:
+        d = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except Exception:
+        try:
+            d = parsedate_to_datetime(text)
+        except Exception:
+            return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def fresh_enough(text, cutoff):
+    """True اگر تاریخ آیتم بعد از cutoff باشد. بی‌تاریخ‌ها رد نمی‌شوند."""
+    d = when(text)
+    return d is None or d >= cutoff
+
+
+def message(title, link):
+    """یک خبر: تیتر و لینک؛ پیش‌نمایش تلگرام از لینک ساخته می‌شود."""
     t = html.escape(clean_title(title))
     href = real_link(link or "")
-    return f'• <a href="{html.escape(href, quote=True)}">{t}</a>' if href else f"• {t}"
-
-
-def chunks(header, lines, limit=LIMIT):
-    """پیام را به تکه‌های مجاز تلگرام می‌شکند."""
-    out, cur = [], header
-    for ln in lines:
-        if len(cur) + len(ln) + 1 > limit:
-            out.append(cur)
-            cur = header + " (ادامه)"
-        cur += "\n" + ln
-    if cur != header:
-        out.append(cur)
-    return out
+    return f"<b>{t}</b>\n{html.escape(href, quote=True)}" if href else t
 
 
 def send(text, token, chat):
     """True اگر تلگرام قبول کرد. روی 429 صبر می‌کند، روی خطا کرش نمی‌کند."""
-    body = json.dumps({"chat_id": chat, "text": text, "parse_mode": "HTML",
-                       "disable_web_page_preview": True}).encode()
+    body = json.dumps({"chat_id": chat, "text": text, "parse_mode": "HTML"}).encode()
     api = os.environ.get("TG_API", "https://api.telegram.org").rstrip("/")
     for attempt in range(4):
         req = urllib.request.Request(f"{api}/bot{token}/sendMessage",
@@ -165,20 +175,41 @@ def load_feed(spec):
         return (name or urlsplit(url).netloc), f"ERROR {exc} | body: {raw[:90]!r}"
 
 
+def newest_first(rows):
+    """جدیدترین خبر اول؛ بی‌تاریخ‌ها آخر."""
+    floor = datetime.min.replace(tzinfo=timezone.utc)
+    return sorted(rows, key=lambda r: when(r[2]) or floor, reverse=True)
+
+
+def max_age():
+    """MAX_AGE_DAYS از متغیر ریپو؛ خالی یا خراب → ۷ روز."""
+    try:
+        return float(os.environ.get("MAX_AGE_DAYS") or 7)
+    except ValueError:
+        return 7.0
+
+
+def cutoff_for(days):
+    return datetime.now(timezone.utc) - timedelta(days=days)
+
+
 def probe():
     urls = [u.strip() for u in os.environ.get("PROBE_URLS", "").split(",") if u.strip()]
+    cutoff = cutoff_for(max_age())
     for spec in (urls or feed_specs()):
         label, rows = load_feed(spec)
         if isinstance(rows, str):
             print(f"{label}: {rows}")
         else:
-            print(f"{label}: {len(rows)} آیتم | {rows[0][0][:70] if rows else '-'}")
+            keep = [r for r in rows if fresh_enough(r[2], cutoff)]
+            print(f"{label}: {len(rows)} آیتم، {len(keep)} تازه | {keep[0][0][:60] if keep else '-'}")
 
 
 def main():
     seen = set(json.loads(SEEN.read_text())) if SEEN.exists() else set()
     token, chat = os.environ["TG_TOKEN"], os.environ["TG_CHAT"]
-    limit = int(os.environ.get("MAX_ITEMS", "30"))
+    max_items = int(os.environ.get("MAX_ITEMS", "30"))
+    cutoff = cutoff_for(max_age())
 
     for spec in feed_specs():
         label, rows = load_feed(spec)
@@ -186,37 +217,39 @@ def main():
             print(f"skip feed {label}: {rows}")
             continue
 
-        fresh, keys = [], []
-        for title, link in rows:
-            key = hashlib.sha1((link or title).encode()).hexdigest()
-            if key in seen:
-                continue
-            fresh.append(line(title, link))
-            keys.append(key)
-            if len(fresh) >= limit:
+        new = [r for r in newest_first(rows)
+               if fresh_enough(r[2], cutoff)
+               and hashlib.sha1((r[1] or r[0]).encode()).hexdigest() not in seen]
+        print(f"{label}: {len(rows)} آیتم، {len(new)} تازه")
+        for title, link, _ in new[:max_items]:
+            if not send(message(title, link), token, chat):
+                print("stop feed after failed send:", label)
                 break
-
-        print(f"{label}: {len(rows)} آیتم، {len(fresh)} جدید")
-        if not fresh:
-            continue
-
-        header = f"🗞 <b>{html.escape(label)}</b> — {len(fresh)} مورد"
-        if all([send(c, token, chat) for c in chunks(header, fresh)]):
-            seen.update(keys)  # فقط بعد از ارسال موفق
-            save(seen)
-        else:
-            print("not marking as seen:", label)
-
-    save(seen)
+            seen.add(hashlib.sha1((link or title).encode()).hexdigest())
+            save(seen)  # حتی اگر اجرا وسط کار بمیرد، دوباره فرستاده نمی‌شود
+            time.sleep(GAP)
 
 
 def test():
     rss = """<rss version="2.0"><channel><title>"توچال" - Bing</title>
-             <item><title>خبر یک</title><link>https://a/1</link></item></channel></rss>""".encode()
+             <item><title>خبر یک</title><link>https://a/1</link>
+                   <pubDate>Thu, 03 Dec 2026 01:28:00 GMT</pubDate></item></channel></rss>""".encode()
     atom = """<feed xmlns="http://www.w3.org/2005/Atom"><title>Google Alert - دماوند</title>
-              <entry><title>خبر دو</title><link href="https://b/2"/></entry></feed>""".encode()
-    assert parse(rss) == ("توچال", [("خبر یک", "https://a/1")])
-    assert parse(atom) == ("دماوند", [("خبر دو", "https://b/2")])
+              <entry><title>خبر دو</title><link href="https://b/2"/>
+              <updated>2026-12-03T06:30:35Z</updated></entry></feed>""".encode()
+    assert parse(rss) == ("توچال", [("خبر یک", "https://a/1", "Thu, 03 Dec 2026 01:28:00 GMT")])
+    assert parse(atom) == ("دماوند", [("خبر دو", "https://b/2", "2026-12-03T06:30:35Z")])
+    assert when("Thu, 03 Dec 2026 01:28:00 GMT").year == 2026
+    assert when("2026-12-03T06:30:35Z").hour == 6
+    assert when("") is None and when("garbage") is None
+    cutoff = cutoff_for(3)
+    assert fresh_enough("", cutoff) is True            # بی‌تاریخ = نگه می‌داریم
+    assert fresh_enough("Sun, 04 Sep 2022 06:58:00 GMT", cutoff) is False
+    assert fresh_enough(datetime.now(timezone.utc).isoformat(), cutoff) is True
+    rows = [("old", "u1", "Sun, 04 Sep 2022 06:58:00 GMT"),
+            ("new", "u2", "Thu, 03 Dec 2026 01:28:00 GMT"),
+            ("none", "u3", "")]
+    assert [r[0] for r in newest_first(rows)][:2] == ["new", "old"]
     assert clean('Google Alert - قله دماوند') == "قله دماوند"
     assert clean('Google Alert - site:instagram.com "توچال"') == "توچال"
     assert clean_title("#اسکی #<b>توچال</b> #ski - Instagram") == "#اسکی #توچال #ski"
@@ -228,11 +261,8 @@ def test():
     assert real_link("http://www.bing.com/news/apiclick.aspx?ref=x&url=https%3a%2f%2fwww.irib.ir%2fn%2f1&c=2") == "https://www.irib.ir/n/1"
     assert parse_feed("توچال|https://x/y") == ("توچال", "https://x/y")
     assert parse_feed("https://x/y") == (None, "https://x/y")
-    assert line("a & b", "https://l") == '• <a href="https://l">a &amp; b</a>'
-    assert line("", "") == "• (بدون عنوان)"
-    body = chunks("H", ["x" * 100] * 3, limit=150)
-    assert len(body) == 3 and all(len(c) <= 150 for c in body)
-    assert chunks("H", []) == []
+    assert message("a & b", "https://l?x=1&y=2") == '<b>a &amp; b</b>\nhttps://l?x=1&amp;y=2'
+    assert message("", "") == "(بدون عنوان)"
     tmp = Path("_feeds_test.txt")
     tmp.write_text("# comment\n\nتوچال|https://x/1\nhttps://x/2\n", encoding="utf-8")
     assert feed_specs(tmp) == ["توچال|https://x/1", "https://x/2"]
