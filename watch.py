@@ -1,7 +1,7 @@
 """فیدهای خبری را می‌خواند و برای هر فید یک پیام خلاصه در تلگرام می‌فرستد.
 
 سکرت‌ها: TG_TOKEN، TG_CHAT
-فهرست فیدها: فایل feeds.txt (هر خط یک فید) یا سکرت FEEDS با کاما جدا.
+فهرست فیدها: فایل feeds.txt (هر خط یک فید).
 اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)
 
 قالب هر خط: «آدرس» یا «نام|آدرس». خطوط شروع‌شده با # نادیده گرفته می‌شوند.
@@ -40,10 +40,7 @@ def items(raw):
 
 
 def feed_specs(path=Path("feeds.txt")):
-    """فیدها از سکرت FEEDS اگر بود، وگرنه از feeds.txt."""
-    env = os.environ.get("FEEDS", "").strip()
-    if env:
-        return [s.strip() for s in env.split(",") if s.strip()]
+    """فیدها از feeds.txt."""
     if not path.exists():
         return []
     return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
@@ -156,14 +153,11 @@ def test():
     body = chunks("H", ["x" * 100] * 3, limit=150)
     assert len(body) == 3 and all(len(c) <= 150 for c in body)
     assert chunks("H", []) == []
-    os.environ.pop("FEEDS", None)
     tmp = Path("_feeds_test.txt")
     tmp.write_text("# comment\n\nتوچال|https://x/1\nhttps://x/2\n", encoding="utf-8")
     assert feed_specs(tmp) == ["توچال|https://x/1", "https://x/2"]
     tmp.unlink()
-    os.environ["FEEDS"] = "a, b"
-    assert feed_specs() == ["a", "b"]
-    os.environ.pop("FEEDS")
+    assert feed_specs(Path("_missing.txt")) == []
     print("PASS")
 
 

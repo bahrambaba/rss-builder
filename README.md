@@ -32,5 +32,5 @@ fine-grained token (فقط `Contents: Read and write` روی همین ریپو) 
 
 زمان‌بندی: هر روز ۰۵:۰۰ UTC (۰۸:۳۰ تهران). `seen.json` خودکار کامیت می‌شود تا تکراری فرستاده نشود.
 
-اختیاری: سکرت `FEEDS` (با کاما، جایگزین `feeds.txt`) و `MAX_ITEMS` (پیش‌فرض ۳۰ مورد در هر فید).
+اختیاری: `MAX_ITEMS` (پیش‌فرض ۳۰ مورد در هر فید).
 تست: `python watch.py --test`

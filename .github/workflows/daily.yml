@@ -24,7 +24,6 @@ jobs:
 
       - name: send feeds
         env:
-          FEEDS: ${{ secrets.FEEDS }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
         run: python watch.py
