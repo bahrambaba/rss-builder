@@ -2,7 +2,7 @@
 
 سکرت‌ها: TG_TOKEN، TG_CHAT
 فهرست فیدها: فایل feeds.txt (هر خط یک فید).
-اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)، MAX_AGE_DAYS (پیش‌فرض ۷ روز؛ قدیمی‌ترها فرستاده نمی‌شوند)
+اختیاری: MAX_ITEMS (پیش‌فرض ۳۰ مورد در هر فید)، MAX_AGE_DAYS (پیش‌فرض ۳ روز؛ قدیمی‌ترها فرستاده نمی‌شوند)
 
 قالب هر خط: «آدرس» یا «نام|آدرس». خطوط شروع‌شده با # نادیده گرفته می‌شوند.
 هر دو فرمت RSS 2.0 (Bing) و Atom (Google Alerts) پشتیبانی می‌شود.
@@ -28,7 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):  # کنسول ویندوز cp1252 است 
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 SEEN = Path("seen.json")
-GAP = 1.2  # تلگرام حدود یک پیام در ثانیه برای هر چت قبول می‌کند
+GAP = 3  # فاصله بین پیام‌ها تا تلگرام محدود نکند
 
 
 def fetch(url, attempts=3):
@@ -188,11 +188,11 @@ def newest_first(rows):
 
 
 def max_age():
-    """MAX_AGE_DAYS از متغیر ریپو؛ خالی یا خراب → ۷ روز."""
+    """MAX_AGE_DAYS از متغیر ریپو؛ خالی یا خراب → ۳ روز."""
     try:
-        return float(os.environ.get("MAX_AGE_DAYS") or 7)
+        return float(os.environ.get("MAX_AGE_DAYS") or 3)
     except ValueError:
-        return 7.0
+        return 3.0
 
 
 def cutoff_for(days):
