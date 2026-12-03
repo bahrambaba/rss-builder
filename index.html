@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فیدساز — لینک فید خبری RSS</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#fff; --ink:#141a22; --muted:#66707d; --line:#e3e8ef;
+    --brand:#2f6bff; --brand-2:#7b3fe4; --ok:#0a7f3f;
+    --radius:16px; --shadow:0 10px 30px rgba(20,26,34,.07),0 1px 2px rgba(20,26,34,.05);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#0f131a; --card:#171d26; --ink:#e9edf3; --muted:#9aa4b2; --line:#26303c;
+           --shadow:0 10px 30px rgba(0,0,0,.35) }
+  }
+  *{ box-sizing:border-box }
+  html{ scroll-behavior:smooth }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.8 "Vazirmatn","Segoe UI",Tahoma,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{ max-width:820px; margin:0 auto; padding:0 18px }
+
+  /* ---------- header ---------- */
+  .hero{
+    background:linear-gradient(135deg,#1b2a4a 0%,#2f6bff 55%,#7b3fe4 100%);
+    color:#fff; padding:34px 0 46px; position:relative; overflow:hidden;
+  }
+  .hero::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(600px 200px at 85% -20%,rgba(255,255,255,.22),transparent 70%),
+               radial-gradient(400px 180px at 10% 120%,rgba(255,255,255,.14),transparent 70%);
+  }
+  .hero .wrap{ position:relative; z-index:1 }
+  .brand{ display:flex; align-items:center; gap:8px; font-size:13px; opacity:.9; letter-spacing:.3px }
+  .brand b{ font-weight:700 }
+  .hero h1{ font-size:clamp(22px,4vw,30px); margin:10px 0 6px; line-height:1.4 }
+  .hero p{ margin:0; font-size:14px; opacity:.9; max-width:56ch }
+  .badges{ display:flex; flex-wrap:wrap; gap:8px; margin-top:16px }
+  .badges span{
+    font-size:12px; padding:4px 10px; border-radius:999px;
+    background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.25);
+    backdrop-filter:blur(4px);
+  }
+
+  /* ---------- cards ---------- */
+  main{ margin-top:-26px; padding-bottom:40px; position:relative; z-index:2 }
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:20px; margin-bottom:16px;
+  }
+  .card h2{ font-size:15px; margin:0 0 14px; display:flex; align-items:center; gap:8px }
+  .card h2::before{
+    content:""; width:4px; height:16px; border-radius:2px;
+    background:linear-gradient(180deg,var(--brand),var(--brand-2));
+  }
+  .hint{ color:var(--muted); font-size:12.5px; margin:0 0 16px }
+  .note{
+    font-size:12.5px; color:var(--muted); background:color-mix(in srgb,var(--brand) 7%,transparent);
+    border:1px solid color-mix(in srgb,var(--brand) 18%,transparent);
+    border-radius:10px; padding:10px 12px; margin:14px 0 0;
+  }
+
+  label.f{ display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px }
+  input[type=text], textarea, select{
+    width:100%; padding:11px 13px; border:1px solid var(--line); border-radius:11px;
+    font:inherit; color:var(--ink); background:var(--card); transition:border-color .15s,box-shadow .15s;
+  }
+  input[type=text]:focus, textarea:focus, select:focus{
+    outline:none; border-color:var(--brand); box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent);
+  }
+  textarea{ resize:vertical; min-height:64px }
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px 16px }
+  .grid .full{ grid-column:1/-1 }
+  @media (max-width:560px){ .grid{ grid-template-columns:1fr } }
+
+  /* ---------- segmented source ---------- */
+  .seg{ display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--bg);
+        border:1px solid var(--line); border-radius:12px; padding:5px }
+  .seg label{ position:relative; cursor:pointer }
+  .seg input{ position:absolute; opacity:0; pointer-events:none }
+  .seg span{
+    display:block; text-align:center; padding:9px 6px; border-radius:9px;
+    font-size:13.5px; color:var(--muted); transition:.18s;
+  }
+  .seg input:checked+span{
+    background:linear-gradient(135deg,var(--brand),var(--brand-2)); color:#fff;
+    box-shadow:0 4px 12px color-mix(in srgb,var(--brand) 35%,transparent);
+  }
+  .seg input:focus-visible+span{ outline:2px solid var(--brand); outline-offset:2px }
+
+  /* ---------- chips (mode) ---------- */
+  .chips{ display:flex; flex-wrap:wrap; gap:8px }
+  .chips label{ position:relative; cursor:pointer }
+  .chips input{ position:absolute; opacity:0; pointer-events:none }
+  .chips span{
+    display:block; padding:7px 14px; border:1px solid var(--line); border-radius:999px;
+    font-size:13px; color:var(--muted); transition:.18s; background:var(--card);
+  }
+  .chips input:checked+span{
+    border-color:var(--brand); color:var(--brand);
+    background:color-mix(in srgb,var(--brand) 10%,transparent);
+  }
+
+  /* ---------- results ---------- */
+  .list{ display:grid; gap:12px }
+  .item{
+    border:1px solid var(--line); border-radius:12px; padding:12px;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 4%,transparent),transparent);
+    animation:in .25s ease both;
+  }
+  @keyframes in{ from{ opacity:0; transform:translateY(4px) } }
+  .item .q{ font-size:12px; color:var(--muted); margin-bottom:8px; display:flex; gap:6px; align-items:center }
+  .item .q::before{ content:"⌕"; font-size:14px; color:var(--brand) }
+  .row{ display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+  .row input{
+    flex:1 1 260px; min-width:0; font-family:ui-monospace,Consolas,monospace; font-size:11.5px;
+    direction:ltr; text-align:left; padding:9px 11px; color:var(--muted); background:var(--bg);
+  }
+  button, .btn{
+    padding:9px 14px; border:1px solid transparent; border-radius:10px; font:inherit; font-size:13px;
+    cursor:pointer; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center;
+    gap:6px; background:linear-gradient(135deg,var(--brand),var(--brand-2)); color:#fff;
+    transition:transform .12s,filter .18s;
+  }
+  button:hover, .btn:hover{ filter:brightness(1.06) }
+  button:active, .btn:active{ transform:translateY(1px) }
+  button.ghost, .btn.ghost{
+    background:transparent; color:var(--brand); border-color:color-mix(in srgb,var(--brand) 40%,transparent);
+  }
+  .msg{ font-size:12px; color:var(--ok); min-width:54px }
+  .empty{ color:var(--muted); font-size:13px; text-align:center; padding:18px 0 }
+  #count{ font-size:12px; color:var(--muted); font-weight:400 }
+
+  /* ---------- footer ---------- */
+  footer{ border-top:1px solid var(--line); padding:22px 0 34px; color:var(--muted); font-size:12.5px }
+  footer .wrap{ display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:space-between; align-items:center }
+  footer a{ color:var(--brand); text-decoration:none }
+  footer a:hover{ text-decoration:underline }
+</style>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="brand">📡 <b>فیدساز</b> <span style="opacity:.7">/ RSS Builder</span></div>
+    <h1>سازنده لینک فید خبری</h1>
+    <p>کلمه‌هایت را بنویس، فیلترها را انتخاب کن و لینک آماده‌ی فید خوان (Feedly، Inoreader یا اسکریپت خودت) را بردار.</p>
+    <div class="badges">
+      <span>بدون کلید API</span>
+      <span>بدون سرور</span>
+      <span>Bing News + Google News</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <h2>منبع و کلمه‌ها</h2>
+
+    <div class="seg">
+      <label><input type="radio" name="source" value="bing" checked><span>Bing News</span></label>
+      <label><input type="radio" name="source" value="google"><span>Google News</span></label>
+    </div>
+
+    <p class="note">Bing برای هر کلمه یک فید جدا می‌سازد (عملگر OR را پشتیبانی نمی‌کند). گوگل‌نیوز همه کلمه‌ها را در یک فید می‌ریزد، ولی نسخه فارسی/ایران را اعمال نمی‌کند و نتیجه انگلیسی می‌دهد.</p>
+
+    <div style="margin-top:16px">
+      <label class="f" for="terms">کلمه‌ها (با کاما یا خط جدید جدا کن)</label>
+      <textarea id="terms" rows="2" placeholder="توچال، دماوند"></textarea>
+    </div>
+
+    <div id="modeBox" style="margin-top:16px">
+      <label class="f">ترکیب کلمه‌ها (فقط Google News)</label>
+      <div class="chips">
+        <label><input type="radio" name="mode" value="or" checked><span>هر کدام (OR)</span></label>
+        <label><input type="radio" name="mode" value="and"><span>همه با هم</span></label>
+        <label><input type="radio" name="mode" value="phrase"><span>عبارت دقیق</span></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>فیلترها</h2>
+    <div class="grid">
+      <div>
+        <label class="f" for="when">بازه زمانی</label>
+        <select id="when">
+          <option value="">همه</option>
+          <option value="1h">۱ ساعت گذشته</option>
+          <option value="1d">۲۴ ساعت گذشته</option>
+          <option value="7d">۷ روز گذشته</option>
+          <option value="30d">۳۰ روز گذشته</option>
+        </select>
+      </div>
+      <div>
+        <label class="f" for="loc">زبان / کشور</label>
+        <select id="loc">
+          <option value="fa|IR" selected>فارسی / ایران</option>
+          <option value="en|US">English / US</option>
+          <option value="en|GB">English / UK</option>
+          <option value="ar|SA">العربية / السعودية</option>
+          <option value="tr|TR">Türkçe / Türkiye</option>
+          <option value="de|DE">Deutsch / DE</option>
+        </select>
+      </div>
+      <div>
+        <label class="f" for="site">فقط از این سایت (اختیاری)</label>
+        <input type="text" id="site" placeholder="irna.ir" dir="ltr">
+      </div>
+      <div>
+        <label class="f" for="intitle">کلمه در تیتر (اختیاری)</label>
+        <input type="text" id="intitle" placeholder="برف">
+      </div>
+      <div class="full">
+        <label class="f" for="exclude">حذف این کلمه‌ها (اختیاری)</label>
+        <input type="text" id="exclude" placeholder="تبلیغ، فروش">
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>لینک‌ها <span id="count"></span></h2>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ساخته‌شده برای تحریریه — هر دو منبع رایگان و بدون کلید هستند.</span>
+    <span>
+      <a href="https://www.bing.com/news" target="_blank" rel="noopener">Bing News</a> ·
+      <a href="https://news.google.com" target="_blank" rel="noopener">Google News</a> ·
+      <a href="?test">تست صفحه</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const split = s => s.split(/[,\n،]+/).map(x => x.trim()).filter(Boolean);
+
+function buildQuery(o, terms, withTime = true) {
+  if (!terms.length) return '';
+  let q = o.mode === 'phrase' ? '"' + terms.join(' ') + '"'
+        : o.mode === 'and'    ? terms.join(' ')
+        :                       terms.join(' OR ');
+  if (o.site) q += ' site:' + o.site.replace(/^\w+:\/\//, '').replace(/\/.*$/, '');
+  if (o.intitle) q += ' intitle:' + o.intitle.trim();
+  split(o.exclude || '').forEach(w => q += ' -' + w);
+  if (withTime && o.when) q += ' when:' + o.when;
+  return q;
+}
+
+function oneUrl(o, terms, withTime) {
+  const [lang, country] = (o.loc || 'fa|IR').split('|');
+  if (o.source === 'bing') {
+    const u = new URL('https://www.bing.com/news/search');
+    u.searchParams.set('q', buildQuery(o, terms, withTime));
+    u.searchParams.set('format', 'RSS');
+    u.searchParams.set('setmkt', lang + '-' + country);
+    u.searchParams.set('setlang', lang);
+    const age = { '1h': '1', '1d': '2', '7d': '3', '30d': '4' }[o.when];
+    if (age) u.searchParams.set('qft', 'interval="' + age + '"');
+    return u.toString();
+  }
+  const u = new URL('https://news.google.com/rss/search');
+  u.searchParams.set('q', buildQuery(o, terms, withTime));
+  u.searchParams.set('hl', lang);
+  u.searchParams.set('gl', country);
+  u.searchParams.set('ceid', country + ':' + lang);
+  return u.toString();
+}
+
+// Bing: یک فید برای هر کلمه. Google: یک فید برای همه کلمه‌ها.
+function buildUrls(o) {
+  const terms = split(o.terms);
+  if (!terms.length) return [];
+  if (o.source === 'bing') return terms.map(t => ({ label: t, url: oneUrl(o, [t], false) }));
+  return [{ label: buildQuery(o, terms), url: oneUrl(o, terms, true) }];
+}
+
+function read() {
+  return {
+    source: document.querySelector('input[name=source]:checked').value,
+    terms: $('terms').value,
+    mode: document.querySelector('input[name=mode]:checked').value,
+    when: $('when').value,
+    loc: $('loc').value,
+    site: $('site').value,
+    intitle: $('intitle').value,
+    exclude: $('exclude').value,
+  };
+}
+
+async function copy(text, msgEl) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t);
+          t.select(); document.execCommand('copy'); t.remove(); }
+  msgEl.textContent = 'کپی شد ✅';
+  setTimeout(() => msgEl.textContent = '', 1500);
+}
+
+function render() {
+  const o = read();
+  $('modeBox').style.display = o.source === 'bing' ? 'none' : '';
+  const urls = buildUrls(o);
+  $('count').textContent = urls.length ? `— ${urls.length} فید` : '';
+  $('list').innerHTML = '';
+
+  if (!urls.length) {
+    $('list').innerHTML = '<p class="empty">کلمه‌ای بنویس تا لینک ساخته شود.</p>';
+    return;
+  }
+
+  urls.forEach(({ label, url }) => {
+    const item = document.createElement('div');
+    item.className = 'item';
+    item.innerHTML = '<div class="q"></div><div class="row">' +
+      '<input type="text" readonly><button class="ghost">کپی</button>' +
+      '<a class="btn ghost" target="_blank" rel="noopener">باز کردن ↗</a><span class="msg"></span></div>';
+    item.querySelector('.q').textContent = label;
+    item.querySelector('input').value = url;
+    item.querySelector('button').onclick = () => copy(url, item.querySelector('.msg'));
+    item.querySelector('a').href = url;
+    $('list').append(item);
+  });
+}
+
+document.querySelectorAll('input,textarea,select').forEach(el => el.addEventListener('input', render));
+render();
+
+// self-check: open index.html?test
+if (location.search.includes('test')) {
+  const cases = [
+    ['OR',           buildQuery({ terms: 'a, b', mode: 'or' }, ['a', 'b']), 'a OR b'],
+    ['AND',          buildQuery({ terms: 'a\nb', mode: 'and' }, ['a', 'b']), 'a b'],
+    ['phrase',       buildQuery({ terms: 'a b', mode: 'phrase' }, ['a b']), '"a b"'],
+    ['site',         buildQuery({ terms: 'a', mode: 'or', site: 'https://irna.ir/x/' }, ['a']), 'a site:irna.ir'],
+    ['exclude',      buildQuery({ terms: 'a', mode: 'or', exclude: 'تبلیغ، فروش' }, ['a']), 'a -تبلیغ -فروش'],
+    ['when',         buildQuery({ terms: 'a', mode: 'or', when: '1d' }, ['a']), 'a when:1d'],
+    ['empty',        buildQuery({ terms: ' ', mode: 'or' }, []), ''],
+    ['google: 1',    buildUrls({ terms: 'a, b', mode: 'or', source: 'google', loc: 'fa|IR' }).length, 1],
+    ['bing: n',      buildUrls({ terms: 'a, b, c', source: 'bing', loc: 'fa|IR' }).length, 3],
+    ['bing q',       new URL(buildUrls({ terms: 'a, b', source: 'bing', loc: 'fa|IR' })[1].url).searchParams.get('q'), 'b'],
+    ['bing mkt',     new URL(buildUrls({ terms: 'a', source: 'bing', loc: 'fa|IR' })[0].url).searchParams.get('setmkt'), 'fa-IR'],
+    ['bing age',     new URL(buildUrls({ terms: 'a', source: 'bing', loc: 'fa|IR', when: '1d' })[0].url).searchParams.get('qft'), 'interval="2"'],
+    ['bing no when', buildQuery({ terms: 'a', source: 'bing', when: '1d' }, ['a'], false), 'a'],
+    ['google ceid',  new URL(buildUrls({ terms: 'a', mode: 'or', source: 'google', loc: 'fa|IR' })[0].url).searchParams.get('ceid'), 'IR:fa'],
+    ['google OR',    new URL(buildUrls({ terms: 'a, b', mode: 'or', source: 'google', loc: 'fa|IR' })[0].url).searchParams.get('q'), 'a OR b'],
+  ];
+  cases.forEach(([n, got, want]) => {
+    const ok = got === want;
+    document.body.insertAdjacentHTML('beforeend',
+      `<p style="color:${ok ? 'green' : 'red'};max-width:820px;margin:6px auto;padding:0 18px">${ok ? '✅' : '❌'} ${n} → ${got === '' ? '(خالی)' : got}</p>`);
+  });
+}
+</script>
+</html>
