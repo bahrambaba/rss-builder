@@ -6,6 +6,7 @@
 
 قالب هر خط: «آدرس» یا «نام|آدرس». خطوط شروع‌شده با # نادیده گرفته می‌شوند.
 هر دو فرمت RSS 2.0 (Bing) و Atom (Google Alerts) پشتیبانی می‌شود.
+اجرا با --probe: فقط تعداد آیتم‌ها را چاپ می‌کند، چیزی نمی‌فرستد.
 """
 import hashlib
 import html
@@ -17,7 +18,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 if hasattr(sys.stdout, "reconfigure"):  # کنسول ویندوز cp1252 است و چاپ فارسی را می‌شکند
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -41,16 +42,29 @@ def fetch(url, attempts=3):
     raise RuntimeError("unreachable")
 
 
-def items(raw):
-    """(title, link) از هر دو فرمت RSS 2.0 و Atom."""
+def parse(raw):
+    """(عنوان فید, [(title, link), ...]) برای RSS 2.0 و Atom."""
     root = ET.fromstring(raw)
     if root.tag.endswith("rss"):
-        for it in root.iter("item"):
-            yield (it.findtext("title") or "").strip(), (it.findtext("link") or "").strip()
+        ch = root.find("channel")
+        title = (ch.findtext("title") if ch is not None else "") or ""
+        rows = [((it.findtext("title") or "").strip(), (it.findtext("link") or "").strip())
+                for it in root.iter("item")]
     else:
+        t = root.find(ATOM + "title")
+        title = (t.text if t is not None else "") or ""
+        rows = []
         for e in root.iter(ATOM + "entry"):
             link = e.find(ATOM + "link")
-            yield (e.findtext(ATOM + "title") or "").strip(), (link.get("href") if link is not None else "")
+            rows.append(((e.findtext(ATOM + "title") or "").strip(),
+                         link.get("href") if link is not None else ""))
+    return clean(title), rows
+
+
+def clean(name):
+    """«Google Alert - توچال» و «"توچال" - Bing» را به «توچال» تبدیل می‌کند."""
+    name = name.replace("Google Alert - ", "").removesuffix(" - Bing").strip().strip('"').strip()
+    return name
 
 
 def feed_specs(path=Path("feeds.txt")):
@@ -62,12 +76,9 @@ def feed_specs(path=Path("feeds.txt")):
 
 
 def parse_feed(spec):
-    """«نام|آدرس» یا فقط آدرس → (نام, آدرس). نام پیش‌فرض از کوئری فید."""
-    name, _, url = spec.partition("|")
-    if url:
-        return name.strip(), url.strip()
-    q = parse_qs(urlsplit(spec).query).get("q", [""])[0]
-    return (q or urlsplit(spec).netloc), spec.strip()
+    """«نام|آدرس» یا فقط آدرس → (نام یا None, آدرس)."""
+    name, sep, url = spec.partition("|")
+    return (name.strip() or None, url.strip()) if sep else (None, spec.strip())
 
 
 def line(title, link):
@@ -117,19 +128,37 @@ def save(seen):
     tmp.replace(SEEN)
 
 
+def load_feed(spec):
+    """(label, rows) یا (label, None) اگر فید خراب بود."""
+    name, url = parse_feed(spec)
+    raw = b""
+    try:
+        raw = fetch(url)
+        title, rows = parse(raw)
+        return (name or title or urlsplit(url).netloc), rows
+    except Exception as exc:  # یک فید خراب نباید بقیه را بخواباند
+        return (name or urlsplit(url).netloc), f"ERROR {exc} | body: {raw[:90]!r}"
+
+
+def probe():
+    urls = [u.strip() for u in os.environ.get("PROBE_URLS", "").split(",") if u.strip()]
+    for spec in (urls or feed_specs()):
+        label, rows = load_feed(spec)
+        if isinstance(rows, str):
+            print(f"{label}: {rows}")
+        else:
+            print(f"{label}: {len(rows)} آیتم | {rows[0][0][:70] if rows else '-'}")
+
+
 def main():
     seen = set(json.loads(SEEN.read_text())) if SEEN.exists() else set()
     token, chat = os.environ["TG_TOKEN"], os.environ["TG_CHAT"]
     limit = int(os.environ.get("MAX_ITEMS", "30"))
 
     for spec in feed_specs():
-        name, url = parse_feed(spec)
-        raw = b""
-        try:
-            raw = fetch(url)
-            rows = list(items(raw))
-        except Exception as exc:  # یک فید خراب نباید بقیه را بخواباند
-            print(f"skip feed {name}: {exc} | body: {raw[:90]!r}")
+        label, rows = load_feed(spec)
+        if isinstance(rows, str):
+            print(f"skip feed {label}: {rows}")
             continue
 
         fresh, keys = [], []
@@ -142,29 +171,30 @@ def main():
             if len(fresh) >= limit:
                 break
 
-        print(f"{name}: {len(rows)} آیتم، {len(fresh)} جدید")
+        print(f"{label}: {len(rows)} آیتم، {len(fresh)} جدید")
         if not fresh:
             continue
 
-        header = f"🗞 <b>{html.escape(name)}</b> — {len(fresh)} مورد"
+        header = f"🗞 <b>{html.escape(label)}</b> — {len(fresh)} مورد"
         if all([send(c, token, chat) for c in chunks(header, fresh)]):
             seen.update(keys)  # فقط بعد از ارسال موفق
             save(seen)
         else:
-            print("not marking as seen:", name)
+            print("not marking as seen:", label)
 
     save(seen)
 
 
 def test():
-    rss = """<rss version="2.0"><channel><item><title>خبر یک</title><link>https://a/1</link></item>
-             </channel></rss>""".encode()
-    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>خبر دو</title>
-              <link href="https://b/2"/></entry></feed>""".encode()
-    assert list(items(rss)) == [("خبر یک", "https://a/1")]
-    assert list(items(atom)) == [("خبر دو", "https://b/2")]
+    rss = """<rss version="2.0"><channel><title>"توچال" - Bing</title>
+             <item><title>خبر یک</title><link>https://a/1</link></item></channel></rss>""".encode()
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><title>Google Alert - دماوند</title>
+              <entry><title>خبر دو</title><link href="https://b/2"/></entry></feed>""".encode()
+    assert parse(rss) == ("توچال", [("خبر یک", "https://a/1")])
+    assert parse(atom) == ("دماوند", [("خبر دو", "https://b/2")])
+    assert clean('Google Alert - قله دماوند') == "قله دماوند"
     assert parse_feed("توچال|https://x/y") == ("توچال", "https://x/y")
-    assert parse_feed("https://b/search?q=%D8%AA&format=RSS")[0] == "ت"
+    assert parse_feed("https://x/y") == (None, "https://x/y")
     assert line("a & b", "https://l") == '• <a href="https://l">a &amp; b</a>'
     assert line("", "") == "• (بدون عنوان)"
     body = chunks("H", ["x" * 100] * 3, limit=150)
@@ -179,4 +209,9 @@ def test():
 
 
 if __name__ == "__main__":
-    test() if "--test" in sys.argv else main()
+    if "--test" in sys.argv:
+        test()
+    elif "--probe" in sys.argv:
+        probe()
+    else:
+        main()

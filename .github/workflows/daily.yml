@@ -3,6 +3,11 @@ name: daily-feed
 on:
   schedule: [{ cron: "0 5 * * *" }] # ۰۸:۳۰ تهران
   workflow_dispatch:
+    inputs:
+      probe_urls:
+        description: "آدرس فید(ها) برای تست، با کاما. خالی = فقط تست feeds.txt و بدون ارسال"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -22,7 +27,14 @@ jobs:
       - name: self-test
         run: python watch.py --test
 
+      - name: probe (بدون ارسال)
+        if: ${{ inputs.probe_urls }}
+        env:
+          PROBE_URLS: ${{ inputs.probe_urls }}
+        run: python watch.py --probe
+
       - name: send feeds
+        if: ${{ !inputs.probe_urls }}
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}

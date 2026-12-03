@@ -1,14 +1,14 @@
-# هر خط یک فید: آدرس یا نام|آدرس
-# خطوط شروع‌شده با # نادیده گرفته می‌شوند.
-# این فایل را می‌توانی دستی پر کنی یا از دکمه «＋ لیست» در صفحه وب.
-توچال|https://www.bing.com/news/search?q=%D8%AA%D9%88%DA%86%D8%A7%D9%84&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-قله دماوند|https://www.bing.com/news/search?q=%D9%82%D9%84%D9%87+%D8%AF%D9%85%D8%A7%D9%88%D9%86%D8%AF&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-سرکچال|https://www.bing.com/news/search?q=%D8%B3%D8%B1%DA%A9%DA%86%D8%A7%D9%84&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-چین کلاغ|https://www.bing.com/news/search?q=%DA%86%DB%8C%D9%86+%DA%A9%D9%84%D8%A7%D8%BA&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-کوهنورد|https://www.bing.com/news/search?q=%DA%A9%D9%88%D9%87%D9%86%D9%88%D8%B1%D8%AF&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-پلخواب|https://www.bing.com/news/search?q=%D9%BE%D9%84%D8%AE%D9%88%D8%A7%D8%A8&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-بیستون|https://www.bing.com/news/search?q=%D8%A8%DB%8C%D8%B3%D8%AA%D9%88%D9%86&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
-چشمه سهراب|https://www.bing.com/news/search?q=%DA%86%D8%B4%D9%85%D9%87+%D8%B3%D9%87%D8%B1%D8%A7%D8%A8&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
+# Ù‡Ø± Ø®Ø· ÛŒÚ© ÙÛŒØ¯: Ø¢Ø¯Ø±Ø³ ÛŒØ§ Ù†Ø§Ù…|Ø¢Ø¯Ø±Ø³
+# Ø®Ø·ÙˆØ· Ø´Ø±ÙˆØ¹â€ŒØ´Ø¯Ù‡ Ø¨Ø§ # Ù†Ø§Ø¯ÛŒØ¯Ù‡ Ú¯Ø±ÙØªÙ‡ Ù…ÛŒâ€ŒØ´ÙˆÙ†Ø¯.
+# Ø§ÛŒÙ† ÙØ§ÛŒÙ„ Ø±Ø§ Ù…ÛŒâ€ŒØªÙˆØ§Ù†ÛŒ Ø¯Ø³ØªÛŒ Ù¾Ø± Ú©Ù†ÛŒ ÛŒØ§ Ø§Ø² Ø¯Ú©Ù…Ù‡ Â«ï¼‹ Ù„ÛŒØ³ØªÂ» Ø¯Ø± ØµÙØ­Ù‡ ÙˆØ¨.
+ØªÙˆÚ†Ø§Ù„|https://www.bing.com/news/search?q=%D8%AA%D9%88%DA%86%D8%A7%D9%84&format=RSS&setmkt=fa-IR&setlang=fa
+Ù‚Ù„Ù‡ Ø¯Ù…Ø§ÙˆÙ†Ø¯|https://www.bing.com/news/search?q=%D9%82%D9%84%D9%87+%D8%AF%D9%85%D8%A7%D9%88%D9%86%D8%AF&format=RSS&setmkt=fa-IR&setlang=fa
+Ø³Ø±Ú©Ú†Ø§Ù„|https://www.bing.com/news/search?q=%D8%B3%D8%B1%DA%A9%DA%86%D8%A7%D9%84&format=RSS&setmkt=fa-IR&setlang=fa
+Ú†ÛŒÙ† Ú©Ù„Ø§Øº|https://www.bing.com/news/search?q=%DA%86%DB%8C%D9%86+%DA%A9%D9%84%D8%A7%D8%BA&format=RSS&setmkt=fa-IR&setlang=fa
+Ú©ÙˆÙ‡Ù†ÙˆØ±Ø¯|https://www.bing.com/news/search?q=%DA%A9%D9%88%D9%87%D9%86%D9%88%D8%B1%D8%AF&format=RSS&setmkt=fa-IR&setlang=fa
+Ù¾Ù„Ø®ÙˆØ§Ø¨|https://www.bing.com/news/search?q=%D9%BE%D9%84%D8%AE%D9%88%D8%A7%D8%A8&format=RSS&setmkt=fa-IR&setlang=fa
+Ø¨ÛŒØ³ØªÙˆÙ†|https://www.bing.com/news/search?q=%D8%A8%DB%8C%D8%B3%D8%AA%D9%88%D9%86&format=RSS&setmkt=fa-IR&setlang=fa
+Ú†Ø´Ù…Ù‡ Ø³Ù‡Ø±Ø§Ø¨|https://www.bing.com/news/search?q=%DA%86%D8%B4%D9%85%D9%87+%D8%B3%D9%87%D8%B1%D8%A7%D8%A8&format=RSS&setmkt=fa-IR&setlang=fa
 https://www.google.com/alerts/feeds/09444863471669612820/6727740807275952337
 https://www.google.com/alerts/feeds/09444863471669612820/10524618045048731824
 https://www.google.com/alerts/feeds/09444863471669612820/14092375455293278828
