@@ -32,16 +32,21 @@ GAP = 1.2  # تلگرام حدود یک پیام در ثانیه برای هر �
 
 
 def fetch(url, attempts=3):
-    """فید را می‌گیرد؛ روی 429/503 صبر می‌کند. UA مرورگر لازم است وگرنه Bing صفحه بلاک می‌دهد."""
+    """فید را می‌گیرد؛ روی 429/503 و صفحه بلاک HTML صبر و تلاش دوباره می‌کند."""
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
     for i in range(attempts):
+        last = i == attempts - 1
         try:
-            return urllib.request.urlopen(req, timeout=30).read()
+            body = urllib.request.urlopen(req, timeout=30).read()
         except urllib.error.HTTPError as exc:
-            if exc.code in (429, 503) and i < attempts - 1:
-                time.sleep(5 * (i + 1))
-                continue
-            raise
+            if exc.code not in (429, 503) or last:
+                raise
+        else:
+            if not body.lstrip()[:120].lower().startswith(b"<!doctype html"):
+                return body
+            if last:  # Bing گاهی به جای RSS صفحه محافظت می‌فرستد
+                raise ValueError("صفحه HTML به جای فید (بلاک موقت)")
+        time.sleep(5 * (i + 1))
     raise RuntimeError("unreachable")
 
 
