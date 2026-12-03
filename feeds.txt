@@ -12,6 +12,6 @@
 https://www.google.com/alerts/feeds/09444863471669612820/6727740807275952337
 https://www.google.com/alerts/feeds/09444863471669612820/10524618045048731824
 https://www.google.com/alerts/feeds/09444863471669612820/14092375455293278828
-سنگنوردی|https://www.bing.com/news/search?q=%D8%B3%D9%86%DA%AF%D9%86%D9%88%D8%B1%D8%AF%DB%8C&format=RSS&setmkt=fa-IR&setlang=fa&qft=interval%3D%222%22
+سنگنوردی|https://www.bing.com/news/search?q=%D8%B3%D9%86%DA%AF%D9%86%D9%88%D8%B1%D8%AF%DB%8C&format=RSS&setmkt=fa-IR&setlang=fa
 https://www.google.com/alerts/feeds/09444863471669612820/14950432198256410382
 https://www.google.com/alerts/feeds/09444863471669612820/960457206923437061
