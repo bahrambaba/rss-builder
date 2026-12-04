@@ -1,7 +1,7 @@
 name: daily-feed
 
 on:
-  schedule: [{ cron: "0 5 * * *" }] # ۰۸:۳۰ تهران
+  schedule: [{ cron: "17 5 * * *" }] # ۰۸:۴۷ تهران — دقیقه ۰ هر ساعت شلوغ است و اجرا حذف می‌شود
   workflow_dispatch:
     inputs:
       probe_urls:
