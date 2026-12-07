@@ -19,18 +19,19 @@ fine-grained token (فقط `Contents: Read and write` روی همین ریپو) 
 
 ## ارسال روزانه به تلگرام (اختیاری)
 
-`watch.py` هر روز فیدها را می‌خواند و **برای هر خبر یک پیام جدا** می‌فرستد (تیتر + لینک، با پیش‌نمایش تلگرام).
+`watch.py` هر روز فیدها را می‌خواند و **برای هر خبر یک عکس با کپشن** می‌فرستد: تصویر صفحه خبر، تیتر، خلاصه، «منبع» لینک‌دار و امضای کانال.
 
-1. در `Settings → Secrets and variables → Actions` دو سکرت بساز:
+1. در `Settings → Secrets and variables → Actions` این سکرت‌ها را بساز:
 
 | نام | مقدار |
 |---|---|
 | `TG_TOKEN` | توکن ربات از `@BotFather` |
 | `TG_CHAT` | `chat.id` از `getUpdates` |
+| `GEMINI_API_KEY` | کلید رایگان از `aistudio.google.com` (اختیاری — بدون آن خلاصه از توضیح فید ساخته می‌شود) |
 
 2. تب **Actions** → `daily-feed` → **Run workflow**.
 
-زمان‌بندی: هر روز ۰۵:۰۰ UTC (۰۸:۳۰ تهران). `seen.json` خودکار کامیت می‌شود تا تکراری فرستاده نشود.
+زمان‌بندی: هر روز ۰۵:۱۷ UTC (۰۸:۴۷ تهران). `seen.json` خودکار کامیت می‌شود تا تکراری فرستاده نشود.
 
-اختیاری: `MAX_ITEMS` (پیش‌فرض ۳۰ مورد در هر فید)، `MAX_AGE_DAYS` (پیش‌فرض ۳؛ خبر قدیمی‌تر از این فرستاده نمی‌شود — هر دو را می‌توانی در `Settings → Variables` بسازی).
+اختیاری (در `Settings → Variables`): `MAX_ITEMS` (پیش‌فرض ۳۰ در هر فید)، `MAX_AGE_DAYS` (پیش‌فرض ۳)، `GEMINI_MODEL` (پیش‌فرض `gemini-2.5-flash`).
 تست: `python watch.py --test`
